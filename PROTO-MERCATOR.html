@@ -1,0 +1,774 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AutoLog — Marketplace Scanner</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0f14;
+    --surface: #13161e;
+    --surface2: #1a1e2a;
+    --border: #252a38;
+    --accent: #00e5ff;
+    --accent2: #ff6b35;
+    --green: #00ff9d;
+    --yellow: #ffd600;
+    --red: #ff4444;
+    --text: #e8eaf0;
+    --muted: #6b7280;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* Background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,229,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,229,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Header */
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    margin-bottom: 48px;
+  }
+
+  header h1 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 52px;
+    letter-spacing: 3px;
+    color: var(--accent);
+    text-shadow: 0 0 40px rgba(0,229,255,0.3);
+    line-height: 1;
+  }
+
+  header span {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+  }
+
+  /* Upload Zone */
+  .upload-zone {
+    border: 2px dashed var(--border);
+    border-radius: 16px;
+    padding: 60px 40px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    background: var(--surface);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .upload-zone::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 0%, rgba(0,229,255,0.05) 0%, transparent 70%);
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .upload-zone:hover, .upload-zone.dragover {
+    border-color: var(--accent);
+    background: var(--surface2);
+  }
+
+  .upload-zone:hover::before, .upload-zone.dragover::before {
+    opacity: 1;
+  }
+
+  .upload-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+    display: block;
+  }
+
+  .upload-zone h2 {
+    font-size: 20px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+
+  .upload-zone p {
+    color: var(--muted);
+    font-size: 14px;
+  }
+
+  #fileInput { display: none; }
+
+  /* Preview */
+  .preview-section {
+    display: none;
+    gap: 24px;
+    margin-top: 32px;
+  }
+
+  .preview-section.visible { display: flex; flex-direction: column; }
+
+  .preview-img {
+    width: 100%;
+    max-height: 300px;
+    object-fit: contain;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  /* Scan button */
+  .btn-scan {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    padding: 16px 40px;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 22px;
+    letter-spacing: 2px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: all 0.2s;
+    width: 100%;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn-scan:hover { transform: translateY(-2px); box-shadow: 0 8px 30px rgba(0,229,255,0.3); }
+  .btn-scan:active { transform: translateY(0); }
+  .btn-scan:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+  /* Loading */
+  .scanning-indicator {
+    display: none;
+    align-items: center;
+    gap: 12px;
+    justify-content: center;
+    padding: 20px;
+    color: var(--accent);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+  }
+
+  .scanning-indicator.visible { display: flex; }
+
+  .dot-pulse {
+    display: flex; gap: 6px;
+  }
+
+  .dot-pulse span {
+    width: 8px; height: 8px;
+    background: var(--accent);
+    border-radius: 50%;
+    animation: pulse 1.2s infinite;
+  }
+  .dot-pulse span:nth-child(2) { animation-delay: 0.2s; }
+  .dot-pulse span:nth-child(3) { animation-delay: 0.4s; }
+
+  @keyframes pulse {
+    0%, 60%, 100% { opacity: 0.2; transform: scale(0.8); }
+    30% { opacity: 1; transform: scale(1); }
+  }
+
+  /* Extracted Data Card */
+  .data-card {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+
+  .data-card.visible { display: block; }
+
+  .data-card-header {
+    padding: 16px 24px;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .data-card-header h3 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 20px;
+    letter-spacing: 1.5px;
+    color: var(--accent);
+  }
+
+  .badge {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    letter-spacing: 1px;
+  }
+
+  .badge-success { background: rgba(0,255,157,0.15); color: var(--green); border: 1px solid rgba(0,255,157,0.3); }
+  .badge-warn { background: rgba(255,214,0,0.15); color: var(--yellow); border: 1px solid rgba(255,214,0,0.3); }
+  .badge-error { background: rgba(255,68,68,0.15); color: var(--red); border: 1px solid rgba(255,68,68,0.3); }
+
+  .data-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0;
+  }
+
+  .data-field {
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+  }
+
+  .data-field:nth-child(even) { border-right: none; }
+  .data-field:nth-last-child(-n+2) { border-bottom: none; }
+
+  .data-field label {
+    display: block;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    margin-bottom: 6px;
+  }
+
+  .data-field input, .data-field select {
+    background: transparent;
+    border: none;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 15px;
+    font-weight: 500;
+    width: 100%;
+    outline: none;
+    border-bottom: 1px solid transparent;
+    padding-bottom: 2px;
+    transition: border-color 0.2s;
+  }
+
+  .data-field input:focus, .data-field select:focus {
+    border-bottom-color: var(--accent);
+  }
+
+  .data-field select option { background: var(--surface2); }
+
+  /* Duplicate Warning */
+  .duplicate-warning {
+    display: none;
+    background: rgba(255,214,0,0.08);
+    border: 1px solid rgba(255,214,0,0.3);
+    border-radius: 12px;
+    padding: 20px 24px;
+    margin-top: 16px;
+  }
+
+  .duplicate-warning.visible { display: block; }
+
+  .duplicate-warning h4 {
+    color: var(--yellow);
+    font-size: 16px;
+    font-weight: 600;
+    margin-bottom: 8px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .duplicate-warning p {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.6;
+  }
+
+  .duplicate-warning p strong { color: var(--text); }
+
+  .dup-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  /* Action buttons */
+  .btn {
+    border: none;
+    padding: 12px 28px;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    font-weight: 600;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.5px;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+    flex: 1;
+  }
+
+  .btn-primary:hover { box-shadow: 0 4px 20px rgba(0,229,255,0.3); transform: translateY(-1px); }
+
+  .btn-danger {
+    background: rgba(255,68,68,0.15);
+    color: var(--red);
+    border: 1px solid rgba(255,68,68,0.3);
+  }
+
+  .btn-danger:hover { background: rgba(255,68,68,0.25); }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border);
+  }
+
+  .btn-ghost:hover { border-color: var(--text); color: var(--text); }
+
+  /* Submit row */
+  .submit-row {
+    display: none;
+    gap: 12px;
+    margin-top: 16px;
+  }
+
+  .submit-row.visible { display: flex; }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 32px;
+    right: 32px;
+    padding: 14px 24px;
+    border-radius: 10px;
+    font-size: 14px;
+    font-weight: 500;
+    z-index: 1000;
+    transform: translateY(80px);
+    opacity: 0;
+    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+    max-width: 320px;
+  }
+
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast-success { background: rgba(0,255,157,0.15); border: 1px solid var(--green); color: var(--green); }
+  .toast-error { background: rgba(255,68,68,0.15); border: 1px solid var(--red); color: var(--red); }
+  .toast-info { background: rgba(0,229,255,0.15); border: 1px solid var(--accent); color: var(--accent); }
+
+  /* Reset */
+  .btn-reset {
+    position: fixed;
+    top: 24px;
+    right: 24px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    padding: 8px 16px;
+    border-radius: 8px;
+    font-size: 13px;
+    cursor: pointer;
+    display: none;
+    font-family: 'DM Sans', sans-serif;
+    transition: all 0.2s;
+    z-index: 10;
+  }
+
+  .btn-reset:hover { color: var(--text); border-color: var(--text); }
+  .btn-reset.visible { display: block; }
+
+  /* Status bar */
+  .status-bar {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 8px 0;
+    text-align: center;
+    letter-spacing: 1px;
+  }
+
+  @media (max-width: 600px) {
+    .data-grid { grid-template-columns: 1fr; }
+    .data-field { border-right: none !important; }
+    .data-field:last-child { border-bottom: none; }
+  }
+</style>
+</head>
+<body>
+
+<button class="btn-reset" id="resetBtn" onclick="resetApp()">↺ New Scan</button>
+
+<div class="container">
+  <header>
+    <h1>AutoLog</h1>
+    <span>Marketplace Scanner v1.0</span>
+  </header>
+
+  <!-- Upload Zone -->
+  <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()"
+       ondragover="handleDragOver(event)" ondrop="handleDrop(event)" ondragleave="handleDragLeave(event)">
+    <span class="upload-icon">📸</span>
+    <h2>Drop a Facebook Marketplace Screenshot</h2>
+    <p>Click to browse or drag & drop your listing image here</p>
+  </div>
+  <input type="file" id="fileInput" accept="image/*" onchange="handleFile(event)">
+
+  <!-- Preview + Scan -->
+  <div class="preview-section" id="previewSection">
+    <img class="preview-img" id="previewImg" src="" alt="Listing preview">
+    <button class="btn-scan" id="scanBtn" onclick="scanListing()">🔍 Scan Listing</button>
+  </div>
+
+  <!-- Scanning indicator -->
+  <div class="scanning-indicator" id="scanningIndicator">
+    <div class="dot-pulse"><span></span><span></span><span></span></div>
+    <span>SCANNING LISTING...</span>
+  </div>
+
+  <!-- Extracted Data -->
+  <div class="data-card" id="dataCard">
+    <div class="data-card-header">
+      <h3>Extracted Listing Data</h3>
+      <span class="badge badge-success" id="extractBadge">✓ EXTRACTED</span>
+    </div>
+    <div class="data-grid">
+      <div class="data-field">
+        <label>Customer (Seller Name)</label>
+        <input type="text" id="f_customer" placeholder="—">
+      </div>
+      <div class="data-field">
+        <label>Year Make Model</label>
+        <input type="text" id="f_vehicle" placeholder="—">
+      </div>
+      <div class="data-field">
+        <label>Price</label>
+        <input type="text" id="f_price" placeholder="—">
+      </div>
+      <div class="data-field">
+        <label>Quick Notes</label>
+        <input type="text" id="f_notes" placeholder="—">
+      </div>
+      <div class="data-field">
+        <label>Location</label>
+        <input type="text" id="f_location" placeholder="—">
+      </div>
+      <div class="data-field">
+        <label>Source</label>
+        <select id="f_source">
+          <option value="FACEBOOK">FACEBOOK</option>
+          <option value="CRAIGSLIST">CRAIGSLIST</option>
+          <option value="OTHER">OTHER</option>
+        </select>
+      </div>
+      <div class="data-field">
+        <label>Contact Status</label>
+        <select id="f_status">
+          <option value="">— Select —</option>
+          <option value="CONTACTED VIA MESSENGER">CONTACTED VIA MESSENGER</option>
+          <option value="Check Back IN">Check Back IN</option>
+          <option value="Not Interested">Not Interested</option>
+          <option value="Deal Closed">Deal Closed</option>
+        </select>
+      </div>
+      <div class="data-field">
+        <label>Advisor</label>
+        <input type="text" id="f_advisor" placeholder="JOE">
+      </div>
+    </div>
+  </div>
+
+  <!-- Duplicate Warning -->
+  <div class="duplicate-warning" id="dupWarning">
+    <h4>⚠️ Duplicate Customer Detected</h4>
+    <p>A customer named <strong id="dupName"></strong> already exists in your spreadsheet (<span id="dupTab"></span> tab). Would you like to add this as a duplicate entry, or cancel?</p>
+    <div class="dup-actions">
+      <button class="btn btn-primary" onclick="submitToSheet(true)">Add as Duplicate</button>
+      <button class="btn btn-danger" onclick="cancelDuplicate()">Cancel Submission</button>
+    </div>
+  </div>
+
+  <!-- Submit Row -->
+  <div class="submit-row" id="submitRow">
+    <button class="btn btn-primary" style="flex:1" onclick="checkDuplicateAndSubmit()">
+      Submit to Google Sheet
+    </button>
+    <button class="btn btn-ghost" onclick="resetApp()">Cancel</button>
+  </div>
+
+  <div class="status-bar" id="statusBar">READY — AWAITING IMAGE</div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
+
+<script>
+  var SHEET_ID = '1uMzfG5ru_r0ISGfUFJVh-Sm53Yaw9h-MDSbgwhMt3PE';
+  var APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwqzfcXyR-0QjxhJ_ZhZkK-5XN42PhnITPb_RG6SWq35e9Ke_lyCkCMOC0hRKzLDnJWXQ/exec';
+  var currentImageBase64 = null;
+  var currentImageType = 'image/jpeg';
+  var extractedData = {};
+
+  // ─── Drag & Drop ───────────────────────────────────────────────
+  function handleDragOver(e) {
+    e.preventDefault();
+    document.getElementById('uploadZone').classList.add('dragover');
+  }
+  function handleDragLeave(e) {
+    document.getElementById('uploadZone').classList.remove('dragover');
+  }
+  function handleDrop(e) {
+    e.preventDefault();
+    document.getElementById('uploadZone').classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if (file && file.type.startsWith('image/')) processFile(file);
+  }
+  function handleFile(e) {
+    const file = e.target.files[0];
+    if (file) processFile(file);
+  }
+
+  function processFile(file) {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const dataUrl = e.target.result;
+      currentImageType = file.type || 'image/jpeg';
+      currentImageBase64 = dataUrl.split(',')[1];
+      document.getElementById('previewImg').src = dataUrl;
+      document.getElementById('previewSection').classList.add('visible');
+      document.getElementById('uploadZone').style.display = 'none';
+      document.getElementById('resetBtn').classList.add('visible');
+      setStatus('IMAGE LOADED — CLICK SCAN TO EXTRACT DATA');
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ─── Scan with Claude Vision ────────────────────────────────────
+  async function scanListing() {
+    if (!currentImageBase64) return;
+
+    document.getElementById('scanBtn').disabled = true;
+    document.getElementById('scanningIndicator').classList.add('visible');
+    setStatus('SCANNING WITH AI...');
+
+    const prompt = `You are analyzing a Facebook Marketplace vehicle listing screenshot. Extract the following fields and return ONLY a valid JSON object with no extra text, no markdown, no backticks.
+
+Fields to extract:
+- customer: The seller's full name (from "Seller information" section)
+- vehicle: Year Make Model of the vehicle (e.g. "2015 Chevrolet Camaro LS")
+- price: Asking price as shown (e.g. "19,900" or "19k" — numbers only, no $ sign)
+- notes: Key details from description (mileage, condition highlights, max 60 chars)
+- location: City and state (e.g. "Buffalo, NY")
+- source: Always "FACEBOOK"
+
+Return exactly this JSON structure:
+{"customer":"","vehicle":"","price":"","notes":"","location":"","source":"FACEBOOK"}`;
+
+    try {
+      const response = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: "claude-sonnet-4-20250514",
+          max_tokens: 1000,
+          messages: [{
+            role: "user",
+            content: [
+              { type: "image", source: { type: "base64", media_type: currentImageType, data: currentImageBase64 } },
+              { type: "text", text: prompt }
+            ]
+          }]
+        })
+      });
+
+      const data = await response.json();
+
+      // Debug: log full response so we can inspect if something goes wrong
+      console.log('API response:', JSON.stringify(data));
+
+      if (!data.content || !Array.isArray(data.content)) {
+        throw new Error('Unexpected API response: ' + JSON.stringify(data));
+      }
+
+      const rawText = data.content.map(b => b.text || '').join('');
+      const clean = rawText.replace(/```json|```/g, '').trim();
+      extractedData = JSON.parse(clean);
+
+      populateFields(extractedData);
+      document.getElementById('dataCard').classList.add('visible');
+      document.getElementById('submitRow').classList.add('visible');
+      document.getElementById('scanningIndicator').classList.remove('visible');
+      setStatus('SCAN COMPLETE — REVIEW & SUBMIT');
+      showToast('Listing scanned successfully!', 'success');
+
+    } catch (err) {
+      document.getElementById('scanningIndicator').classList.remove('visible');
+      document.getElementById('scanBtn').disabled = false;
+      setStatus('SCAN FAILED — TRY AGAIN');
+      showToast('Failed to scan image. Please try again.', 'error');
+      console.error(err);
+    }
+  }
+
+  function populateFields(data) {
+    document.getElementById('f_customer').value = data.customer || '';
+    document.getElementById('f_vehicle').value = data.vehicle || '';
+    document.getElementById('f_price').value = data.price || '';
+    document.getElementById('f_notes').value = data.notes || '';
+    document.getElementById('f_location').value = data.location || '';
+    document.getElementById('f_source').value = data.source || 'FACEBOOK';
+    document.getElementById('f_advisor').value = 'JOE';
+  }
+
+  function getFormData() {
+    return {
+      customer: document.getElementById('f_customer').value.trim(),
+      vehicle: document.getElementById('f_vehicle').value.trim(),
+      price: document.getElementById('f_price').value.trim(),
+      notes: document.getElementById('f_notes').value.trim(),
+      location: document.getElementById('f_location').value.trim(),
+      source: document.getElementById('f_source').value,
+      status: document.getElementById('f_status').value,
+      advisor: document.getElementById('f_advisor').value.trim(),
+    };
+  }
+
+  // ─── Duplicate Check + Submit via Apps Script ──────────────────
+  async function checkDuplicateAndSubmit() {
+    const data = getFormData();
+    if (!data.customer) { showToast('Customer name is required.', 'error'); return; }
+    await submitToSheet(false);
+  }
+
+  function cancelDuplicate() {
+    document.getElementById('dupWarning').classList.remove('visible');
+    document.getElementById('submitRow').style.display = 'flex';
+    setStatus('SUBMISSION CANCELLED — DUPLICATE ENTRY SKIPPED');
+    showToast('Submission cancelled.', 'info');
+  }
+
+  // ─── Submit to Google Sheets via Apps Script ────────────────────
+  async function submitToSheet(force) {
+    document.getElementById('dupWarning').classList.remove('visible');
+    document.getElementById('submitRow').style.display = 'none';
+    setStatus(force ? 'SUBMITTING...' : 'CHECKING DUPLICATES & SUBMITTING...');
+
+    const data = getFormData();
+    const today = new Date();
+    const dateStr = `${today.getMonth()+1}/${today.getDate()}`;
+
+    const payload = {
+      date: dateStr,
+      customer: data.customer,
+      vehicle: data.vehicle,
+      price: data.price,
+      notes: data.notes,
+      location: data.location,
+      source: data.source,
+      advisor: data.advisor,
+      status: data.status,
+      force: force
+    };
+
+    try {
+      const res = await fetch(APPS_SCRIPT_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      const result = await res.json();
+      console.log('Submit response:', result);
+
+      if (result.duplicate) {
+        // Duplicate found — show warning
+        document.getElementById('dupName').textContent = data.customer;
+        document.getElementById('dupTab').textContent = result.tab;
+        document.getElementById('dupWarning').classList.add('visible');
+        setStatus(`DUPLICATE FOUND IN ${result.tab} TAB`);
+        showToast(`Duplicate found in ${result.tab} tab!`, 'info');
+
+      } else if (result.success) {
+        showToast('✅ Successfully added to your Google Sheet!', 'success');
+        setStatus('SUBMITTED SUCCESSFULLY');
+        setTimeout(() => {
+          document.getElementById('submitRow').innerHTML = `
+            <button class="btn btn-primary" style="flex:1" onclick="window.open('https://docs.google.com/spreadsheets/d/${SHEET_ID}/edit','_blank')">Open Google Sheet</button>
+            <button class="btn btn-ghost" onclick="resetApp()">Scan Another</button>
+          `;
+          document.getElementById('submitRow').style.display = 'flex';
+        }, 500);
+
+      } else {
+        throw new Error(result.error || 'Unknown error');
+      }
+
+    } catch (err) {
+      console.error('Submission error:', err);
+      showToast('Submission failed: ' + err.message, 'error');
+      setStatus('SUBMISSION FAILED — TRY AGAIN');
+      document.getElementById('submitRow').style.display = 'flex';
+    }
+  }
+
+  // ─── Helpers ────────────────────────────────────────────────────
+  function setStatus(msg) {
+    document.getElementById('statusBar').textContent = msg;
+  }
+
+  function showToast(msg, type = 'info') {
+    const toast = document.getElementById('toast');
+    toast.textContent = msg;
+    toast.className = `toast toast-${type} show`;
+    setTimeout(() => toast.classList.remove('show'), 3500);
+  }
+
+  function resetApp() {
+    currentImageBase64 = null;
+    currentImageType = 'image/jpeg';
+    extractedData = {};
+    document.getElementById('uploadZone').style.display = '';
+    document.getElementById('previewSection').classList.remove('visible');
+    document.getElementById('dataCard').classList.remove('visible');
+    document.getElementById('dupWarning').classList.remove('visible');
+    document.getElementById('submitRow').classList.remove('visible');
+    document.getElementById('scanningIndicator').classList.remove('visible');
+    document.getElementById('scanBtn').disabled = false;
+    document.getElementById('resetBtn').classList.remove('visible');
+    document.getElementById('fileInput').value = '';
+    setStatus('READY — AWAITING IMAGE');
+  }
+</script>
+</body>
+</html>
